@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HPSC Bus Voucher Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, Roboto, Arial, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #f4f5f7;
+      color: #222;
+    }
+    h2 { text-align: center; margin: 8px 0 16px; }
+
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; }
+
+    #result {
+      margin-top: 16px;
+      padding: 24px;
+      border-radius: 10px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: bold;
+      display: none;
+    }
+    #result.success { background: #d7f5dc; color: #157a2e; display: block; }
+    #result.duplicate { background: #fbdada; color: #a3181d; display: block; }
+    #result.not_found { background: #fff3cd; color: #8a6500; display: block; }
+    #result.error { background: #fff3cd; color: #8a6500; display: block; }
+    #result .code { display: block; font-size: 15px; font-weight: normal; margin-top: 8px; }
+    #result .details { display: block; font-size: 13px; font-weight: normal; margin-top: 6px; color: #555; }
+
+    #status { text-align: center; color: #888; font-size: 13px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h2>🚌 HPSC Bus Voucher Scanner</h2>
+
+  <div id="reader"></div>
+  <div id="result"></div>
+  <div id="status">Waiting for camera...</div>
+
+  <script>
+    // ---- CONFIG: paste your Apps Script Web app URL here ----
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzrWgzu62J0XDmFEM4JsaOlWcc9E_uxtLkTCpKBTuB_Et75D9_d-F_PTLRq2OjusPFaQw/exec';
+
+    let isProcessing = false;
+
+    function onScanSuccess(decodedText) {
+      if (isProcessing) return;
+      isProcessing = true;
+      document.getElementById('status').innerText = 'Checking code...';
+
+      const url = API_URL + '?action=check&code=' + encodeURIComponent(decodedText);
+
+      fetch(url)
+        .then(res => res.json())
+        .then(showResult)
+        .catch(showError);
+    }
+
+    function showResult(res) {
+      const el = document.getElementById('result');
+      el.className = res.result;
+
+      if (res.result === 'success') {
+        el.innerHTML = '✅ VALID — Boarded<span class="code">' + res.code + '</span>';
+      } else if (res.result === 'duplicate') {
+        el.innerHTML = '⛔ ALREADY USED<span class="code">' + res.code + '</span>' +
+          '<span class="details">First scanned: ' + new Date(res.scannedAt).toLocaleString() + '</span>';
+      } else if (res.result === 'not_found') {
+        el.innerHTML = '⚠️ CODE NOT FOUND<span class="code">' + res.code + '</span>';
+      } else {
+        el.innerHTML = '⚠️ ERROR<span class="details">' + (res.message || 'Something went wrong') + '</span>';
+      }
+
+      document.getElementById('status').innerText = 'Ready for next scan...';
+
+      // Allow next scan after a short pause so the captain can read the result
+      setTimeout(() => { isProcessing = false; }, 2500);
+    }
+
+    function showError(err) {
+      document.getElementById('status').innerText = 'Network error — try again.';
+      console.error(err);
+      isProcessing = false;
+    }
+
+    const html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      onScanSuccess
+    ).then(() => {
+      document.getElementById('status').innerText = 'Point camera at QR code';
+    }).catch(err => {
+      document.getElementById('status').innerText = 'Camera error: ' + err;
+    });
+  </script>
+</body>
+</html>
